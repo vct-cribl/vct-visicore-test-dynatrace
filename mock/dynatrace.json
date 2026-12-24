@@ -26,6 +26,10 @@
     {
       "type": "route",
       "uuid": "6f1c1f0e-0000-4000-8000-000000000060"
+    },
+    {
+      "type": "route",
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000700"
     }
   ],
   "folders": [],
@@ -669,6 +673,106 @@
           "crudKey": "id",
           "callbacks": [],
           "body": "{{#if (includes (concat 'k' (queryParam 'nextPageKey')) '_')}}{ \"slo\":[{\"id\":\"S-3\",\"name\":\"Login\",\"evaluatedPercentage\":99.9}],\"nextPageKey\":null }{{else}}{ \"slo\":[{\"id\":\"S-1\",\"name\":\"Checkout\",\"evaluatedPercentage\":99.2},{\"id\":\"S-2\",\"name\":\"Search\",\"evaluatedPercentage\":97.5}],\"nextPageKey\":\"page_2\" }{{/if}}"
+        }
+      ]
+    },
+    {
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000700",
+      "type": "http",
+      "documentation": "POST /query:execute, the DQL query API",
+      "method": "post",
+      "endpoint": "query:execute",
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0,
+      "responses": [
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000701",
+          "label": "No platform token",
+          "statusCode": 401,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^Bearer \\S+$",
+              "invert": true,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":401,\"message\":\"Missing authorization parameter.\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000702",
+          "label": "Not finished when the window ends at 00:30 (window 6)",
+          "statusCode": 202,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "defaultTimeframeEnd",
+              "value": "2025-12-24T00:30:00.000Z",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"state\":\"RUNNING\",\"progress\":10,\"requestToken\":\"token\"}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000703",
+          "label": "Records",
+          "statusCode": 200,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{{setVar 'a' (ceil (divide (parseInt (dateFormat (body 'defaultTimeframeStart') 'T')) 10000))}}{{setVar 'n' (multiply 3 (add 1 (subtract (floor (divide (parseInt (dateFormat (body 'defaultTimeframeEnd') 'T')) 10000)) @a)))}}{{#if (gt @n (body 'maxResultRecords'))}}{{setVar 'n' (body 'maxResultRecords')}}{{/if}}{ \"state\":\"SUCCEEDED\",\"progress\":100,\n \"result\":{ \"records\":[{{#repeat @n comma=true}}{{setVar 't' (multiply 10000 (add @a (floor (divide @index 3))))}}{\"id\":\"R-{{@t}}-{{modulo @index 3}}\",\"timestamp\":\"{{dateTimeShift date=\"2025-12-24T00:00:00.000Z\" seconds=(subtract (divide @t 1000) 1766534400) format=\"yyyy-MM-dd'T'HH:mm:ss.SSS\"}}000000Z\",\"content\":\"log line\"}{{/repeat}}],\n \"types\":[],\"metadata\":{ \"grail\":{ \"notifications\":[] } } } }"
         }
       ]
     }
