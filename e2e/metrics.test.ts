@@ -128,6 +128,7 @@ const flat = (e: any): Point & { kind: string; fields: any } => {
   };
 };
 const got = (name: string, kind = "metric") => output.map(flat).filter((e) => e.kind === kind && e.metric?.startsWith(`${name}.`));
+const dimensions = (name: string) => [...new Set(got(name).flatMap((e) => Object.keys(e.fields)))].sort();
 const points = (name: string, kind?: string) => got(name, kind).map(text).sort();
 
 /** The mock's own rule: one value per slot end, after `from` and up to `to`. */
@@ -165,7 +166,7 @@ test("Splunk fields give metrics and events an index each, and are not dimension
   const where = sent.map((e) => `${flat(e).kind} ${e.index} ${e.sourcetype}`);
   expect([...new Set(where)].sort()).toEqual(["event main dynatrace:metrics", "metric metrics dynatrace:metrics"]);
   expect(points("splunk")).toEqual(truth(["splunk.cpu"], T0, end(1)));
-  expect(new Set(got("splunk").flatMap((e) => Object.keys(e.fields)))).not.toContain("index");
+  expect(dimensions("splunk")).toEqual(["_value", "cribl", "dt.entity.host", "metric_name"]);
 });
 
 test("the sample file drives the same Pipeline from a Datagen", () => {
@@ -238,8 +239,7 @@ test("awkward dimensions keep their value and damage nothing", () => {
 });
 
 test("only Dynatrace's own dimensions are sent, besides the cribl field the Destination adds", () => {
-  const names = new Set(got("plain").flatMap((e) => Object.keys(e.fields)));
-  expect([...names].sort()).toEqual(["_value", "cribl", "dt.entity.host", "metric_name"]);
+  expect(dimensions("plain")).toEqual(["_value", "cribl", "dt.entity.host", "metric_name"]);
 });
 
 test("a long outage resumes at the catch-up limit", () => {
