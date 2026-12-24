@@ -1,6 +1,6 @@
 // Collects from the mock with a real Cribl and compares the output with the exact points the mock serves.
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { install, onDisk, type Pack, received, run, savedState, sleep, start, stop } from "./cribl";
+import { collectors, install, onDisk, type Pack, received, run, savedState, sleep, start, stop } from "./cribl";
 
 setDefaultTimeout(150_000);
 
@@ -52,10 +52,12 @@ const scenarios: Record<string, Scenario> = {
 const failed: Record<string, number[]> = {};
 const state: Record<string, Record<string, any>> = {};
 let leaks: string[] = [];
+let unchanged: string[] = [];
 let output: any[] = [];
 
 beforeAll(async () => {
   const url = await start();
+  await install("e2e_unchanged");
   for (const [name, s] of Object.entries(scenarios)) {
     await install(`e2e_${name}`, (pack) => {
       pack.vars.vct_dynatrace_url.value = `'${url}'`;
@@ -88,6 +90,7 @@ beforeAll(async () => {
     output = await received();
   }
   leaks = await onDisk(TOKEN);
+  unchanged = await collectors("e2e_unchanged");
 });
 afterAll(stop);
 
@@ -113,6 +116,10 @@ function truth(metrics: string[], from: number, to: number, { step = 60, series 
         all.push(text({ metric, host: `HOST-${s}`, time, value: (time / 60 + s * 7) % 100 }));
   return all.sort();
 }
+
+test("the reference pack installs from its own files", () => {
+  expect(unchanged).toEqual(["vct_in_dynatrace_metrics_series", "vct_in_dynatrace_metrics_single"]);
+});
 
 test("three runs in a row deliver every point once, and :avg and :max stay separate", () => {
   expect(points("plain")).toEqual(truth(["plain.cpu.avg", "plain.cpu.max", "plain.mem"], T0, end(3)));
