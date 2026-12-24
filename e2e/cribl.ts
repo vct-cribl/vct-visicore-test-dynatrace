@@ -105,3 +105,9 @@ export async function received(): Promise<any[]> {
   const text = await $`${cli} exec ${cribl} curl -sS http://127.0.0.1:18088/`.text();
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
 }
+
+/** Files under Cribl's job state and logs that contain the text. */
+export async function onDisk(text: string): Promise<string[]> {
+  const found = await $`${cli} exec ${cribl} grep -rl ${text} /opt/cribl/state/jobs /opt/cribl/log`.quiet().nothrow().text();
+  return found.split("\n").filter(Boolean);
+}

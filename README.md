@@ -39,6 +39,8 @@ bun test e2e
 | Single input | A wrong average after a catch-up |
 | Split input | A missed page, or one bad metric holding back the rest |
 | Output | A wrong index, sourcetype or dimension in Splunk |
+| Outage and replay | State that moves back, or a request for too long a window |
+| Token | A token written to a job file or log |
 | 5,000 series | A Pipeline that runs out of memory |
 
 Add a test only for a new promise the Pack makes.
