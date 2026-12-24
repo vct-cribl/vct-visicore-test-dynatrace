@@ -1,7 +1,7 @@
 # Dynatrace test bench for Cribl Packs
 
-A mock of the Dynatrace API, and end-to-end tests that run the [Dynatrace Metrics Pack][pack] in a real Cribl Stream
-against it. They prove that the Pack collects every point once.
+A mock of the Dynatrace API, and end-to-end tests that run the [Metrics Pack][metrics] and the
+[Environment Pack][environment] in a real Cribl Stream against it. They prove that the Packs collect every item once.
 
 | Folder | What it holds |
 | --- | --- |
@@ -16,12 +16,14 @@ Install [Bun](https://bun.sh), and Docker or Apple's `container`. There are no p
 
 ### Run the tests
 
-A run takes a little over a minute. The tests read the Pack from `PACK_DIR`.
+Each Pack has its own test file. A run takes under a minute. The tests read the Pack from `PACK_DIR`.
 
 ```bash
 git clone https://github.com/vct-cribl/vct-visicore-stream-dynatrace-metrics-v2-io pack
-bun test e2e
+bun test e2e/metrics
 ```
+
+For the Environment Pack, clone that one and run `bun test e2e/environment`.
 
 | Variable | Default | Use |
 | --- | --- | --- |
@@ -31,6 +33,8 @@ bun test e2e
 | `CONTAINER_CLI` | `container` on macOS, else `docker` | The container tool |
 
 ### What the tests guard
+
+**Metrics Pack**
 
 | Test | Catches |
 | --- | --- |
@@ -43,7 +47,16 @@ bun test e2e
 | Token | A token written to a job file or log |
 | 5,000 series | A Pipeline that runs out of memory |
 
-Add a test only for a new promise the Pack makes.
+**Environment Pack**
+
+| Test | Catches |
+| --- | --- |
+| Problem start and end | Duplicates, gaps, a missed page, or an open problem sent on every run |
+| Failed page | Lost data after an error |
+| Empty last page | State that stays behind, so that page 1 repeats forever |
+| Inventory | A missed list, or a wrong time, index or sourcetype |
+
+Add a test only for a new promise a Pack makes.
 
 ### Use the mock on its own
 
@@ -58,6 +71,10 @@ The base URL is `http://localhost:3000/api/v2`. Every request needs an `Authoriz
   `metricSelector`. It refuses `1` with the text of the real API. The real API also takes 2 or more points, and `Inf`.
 - `GET /metrics` returns two pages. As in the real API, `nextPageKey` must be the only parameter next time. The list
   repeats the names in the selector, plus one on the second page. It does not expand wildcards.
+
+- `GET /problems`, `GET /attacks` and `GET /slo` return two pages. A new problem starts every minute on each page and
+  lasts 7 minutes. The second page of attacks is always empty. The second page of problems answers 500 when `to` is
+  `1766536200000`. As in the real API, `slo` refuses `evaluate=true` with more than 25 on a page.
 
 The same slot always has the same value: the minute of its timestamp plus seven times the series number, modulo 100. A
 timestamp marks the end of its slot. So a test can work out every expected point.
@@ -74,7 +91,8 @@ Words in the metric selector turn on special cases. `<to>` is the end of the win
 
 ### What the mock does not prove
 
-The mock follows Dynatrace's documentation. It proves the Pack's logic, not how a live environment behaves.
+The mock proves the logic of the Packs, not how a live environment behaves. When the real API refuses something, make
+the mock refuse it too.
 
 ## Contributing
 
@@ -84,4 +102,5 @@ Open a pull request. The tests run on every one, on the oldest and the newest su
 
 [Apache 2.0](LICENSE)
 
-[pack]: https://github.com/vct-cribl/vct-visicore-stream-dynatrace-metrics-v2-io
+[metrics]: https://github.com/vct-cribl/vct-visicore-stream-dynatrace-metrics-v2-io
+[environment]: https://github.com/vct-cribl/vct-visicore-stream-dynatrace-environment-v2-io

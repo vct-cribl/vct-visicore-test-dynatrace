@@ -46,7 +46,6 @@ beforeAll(async () => {
         ...set,
       };
       for (const [key, value] of Object.entries(values)) pack.vars[key].value = value;
-      for (const each of Object.values(pack.jobs)) each.input.staleChannelFlushMs = 1000;
     });
   }
   await Promise.all(names.map(async (name) => {
