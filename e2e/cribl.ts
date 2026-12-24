@@ -10,6 +10,7 @@ const port = Number(process.env.CRIBL_PORT ?? 19000);
 const cribl = `dynatrace-e2e-cribl-${port}`;
 const mock = `dynatrace-e2e-mock-${port}`;
 const root = join(import.meta.dir, "..");
+const source = process.env.PACK_DIR ?? join(root, "pack");
 const packs: string[] = [];
 let token = "";
 
@@ -70,18 +71,18 @@ export async function stop() {
   for (const name of [cribl, mock]) await $`${cli} rm -f ${name}`.quiet().nothrow();
 }
 
-export type Pack = { vars: Record<string, any>; jobs: Record<string, any>; pipeline: any };
+export type Pack = { vars: Record<string, any>; jobs: Record<string, any>; pipeline: any; inputs?: any };
 
-/** Installs the reference pack under its own id, so every scenario has its own saved state. Without a change, the files stay as they are. */
+/** Installs the Pack under its own id, so every scenario has its own saved state. Without a change, the files stay as they are. */
 export async function install(id: string, change?: (pack: Pack) => void) {
-  const source = join(import.meta.dir, "reference-pack");
   const dir = mkdtempSync(join(tmpdir(), "dynatrace-pack-"));
-  await $`cp -R ${source}/. ${dir}`;
+  await $`cp -R ${["default", "data", "package.json"].map((path) => join(source, path))} ${dir}`;
   if (change) {
     const files = { vars: "vars.yml", jobs: "jobs.yml", pipeline: "pipelines/vct_dynatrace_metrics/conf.yml" };
     const read = async (file: string) => Bun.YAML.parse(await Bun.file(join(dir, "default", file)).text());
     const pack = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => [k, await read(f)]))) as Pack;
     change(pack);
+    if (pack.inputs) writeFileSync(join(dir, "default/inputs.yml"), JSON.stringify({ inputs: pack.inputs }));
     for (const [key, file] of Object.entries(files)) writeFileSync(join(dir, "default", file), JSON.stringify(pack[key as keyof Pack]));
   }
   await $`tar -czf ${dir}.crbl -C ${dir} .`;
@@ -91,8 +92,8 @@ export async function install(id: string, change?: (pack: Pack) => void) {
   packs.push(id);
 }
 
-export async function collectors(pack: string): Promise<string[]> {
-  return (await api("GET", `/p/${pack}/lib/jobs`)).items.map((job: any) => job.id).sort();
+export async function collectors(pack: string): Promise<any[]> {
+  return (await api("GET", `/p/${pack}/lib/jobs`)).items;
 }
 
 /** One full run over a fixed window. Returns how many Collect tasks failed. */
