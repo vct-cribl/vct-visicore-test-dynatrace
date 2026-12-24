@@ -1,0 +1,451 @@
+{
+  "uuid": "6f1c1f0e-0000-4000-8000-000000000001",
+  "lastMigration": 33,
+  "name": "Dynatrace Metrics API v2",
+  "port": 3000,
+  "hostname": "",
+  "endpointPrefix": "api/v2",
+  "latency": 0,
+  "rootChildren": [
+    {
+      "type": "route",
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000010"
+    },
+    {
+      "type": "route",
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000020"
+    },
+    {
+      "type": "route",
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000030"
+    }
+  ],
+  "folders": [],
+  "routes": [
+    {
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000010",
+      "type": "http",
+      "documentation": "GET /metrics/query",
+      "method": "get",
+      "endpoint": "metrics/query",
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0,
+      "responses": [
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000101",
+          "label": "No API token",
+          "statusCode": 401,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^(Api-Token|Bearer) \\S+$",
+              "invert": true,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":401,\"message\":\"Missing authorization parameter.\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000102",
+          "label": "Time is not a number",
+          "statusCode": 400,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "from",
+              "value": "^\\d+$",
+              "invert": true,
+              "operator": "regex"
+            },
+            {
+              "target": "query",
+              "modifier": "to",
+              "value": "^\\d+$",
+              "invert": true,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":400,\"message\":\"Constraints violated: from or to is not a valid timestamp.\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000103",
+          "label": "Selector holds fail_<to>",
+          "statusCode": 500,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "templating",
+              "modifier": "{{includes (queryParam 'metricSelector') (concat 'fail_' (queryParam 'to'))}}",
+              "value": "true",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":500,\"message\":\"Internal server error\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000104",
+          "label": "Selector holds limit_<to>",
+          "statusCode": 429,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            },
+            {
+              "key": "Retry-After",
+              "value": "1"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "templating",
+              "modifier": "{{includes (queryParam 'metricSelector') (concat 'limit_' (queryParam 'to'))}}",
+              "value": "true",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":429,\"message\":\"Too many requests\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000105",
+          "label": "Series",
+          "statusCode": 200,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{{#if (eq (queryParam 'resolution') '1m')}}{{setVar 'step' 60000}}{{else}}{{setVar 'step' (divide (subtract (queryParam 'to') (queryParam 'from')) (queryParam 'resolution'))}}{{/if}}{{setVar 'base' (multiply (floor (divide (queryParam 'from') @step)) @step)}}{{setVar 'n' (ceil (divide (subtract (queryParam 'to') @base) @step))}}{{#if (includes (queryParam 'metricSelector') 'edge')}}{{setVar 'n' (add @n 2)}}{{setVar 'base' (subtract @base @step)}}{{/if}}{{#if (includes (queryParam 'metricSelector') 'many')}}{{setVar 'k' 5000}}{{else}}{{setVar 'k' 3}}{{/if}}{\"totalCount\":{{len (split (queryParam 'metricSelector') ',')}},\"nextPageKey\":null,\"resolution\":\"{{queryParam 'resolution'}}\",\"result\":[{{#each (split (queryParam 'metricSelector') ',')}}{{setVar 'metric' this}}{\"metricId\":\"{{{this}}}\",\"dataPointCountRatio\":0.000012,\"dimensionCountRatio\":0.0001,{{#if (includes this (concat 'empty_' (queryParam 'to')))}}\"warnings\":[\"No data in this window.\"],\"data\":[]{{else}}\"data\":[{{#repeat @k comma=true}}{{setVar 's' @index}}{{#if (includes @metric 'names')}}{\"dimensions\":[\"HOST-{{@s}}\",\"a\",\"b\",\"c\",null],\"dimensionMap\":{\"dt.entity.host\":\"HOST-{{@s}}\",\"host\":\"a\",\"index\":\"b\",\"value\":\"c\",\"tier\":null},{{else}}{\"dimensions\":[\"HOST-{{@s}}\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-{{@s}}\"},{{/if}}\"timestamps\":[{{#repeat @n comma=true}}{{add @base (multiply (add @index 1) @step)}}{{/repeat}}],\"values\":[{{#repeat @n comma=true}}{{setVar 'minute' (divide (add @base (multiply (add @index 1) @step)) 60000)}}{{#if (includes @metric 'nulls')}}{{#if (eq (modulo @minute 5) 0)}}null{{else}}{{modulo (add @minute (multiply @s 7)) 100}}{{/if}}{{else}}{{modulo (add @minute (multiply @s 7)) 100}}{{/if}}{{/repeat}}]}{{/repeat}}]{{/if}} }{{#unless @last}},{{/unless}}{{/each}}]}"
+        }
+      ]
+    },
+    {
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000020",
+      "type": "http",
+      "documentation": "GET /metrics",
+      "method": "get",
+      "endpoint": "metrics",
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0,
+      "responses": [
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000106",
+          "label": "No API token",
+          "statusCode": 401,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^(Api-Token|Bearer) \\S+$",
+              "invert": true,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":401,\"message\":\"Missing authorization parameter.\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000107",
+          "label": "Other parameters sent with nextPageKey",
+          "statusCode": 400,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "templating",
+              "modifier": "{{queryParam 'nextPageKey'}}|{{queryParam 'metricSelector'}}{{queryParam 'pageSize'}}{{queryParam 'fields'}}",
+              "value": "^[^|]+\\|.+$",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":400,\"message\":\"nextPageKey must be the only query parameter.\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000108",
+          "label": "Metric list",
+          "statusCode": 200,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{{#if (includes (concat 'k' (queryParam 'nextPageKey')) '_')}}{\"totalCount\":5,\"nextPageKey\":null,\"metrics\":[{\"metricId\":\"builtin:host.net.in\"},{\"metricId\":\"builtin:host.net.out\"}]}{{else}}{\"totalCount\":5,\"nextPageKey\":\"list_2\",\"metrics\":[{\"metricId\":\"builtin:host.cpu.usage\"},{\"metricId\":\"builtin:host.mem.usage\"},{\"metricId\":\"builtin:host.disk.free\"}]}{{/if}}"
+        }
+      ]
+    },
+    {
+      "uuid": "6f1c1f0e-0000-4000-8000-000000000030",
+      "type": "http",
+      "documentation": "GET /problems",
+      "method": "get",
+      "endpoint": "problems",
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0,
+      "responses": [
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000109",
+          "label": "No API token",
+          "statusCode": 401,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Authorization",
+              "value": "^(Api-Token|Bearer) \\S+$",
+              "invert": true,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":401,\"message\":\"Missing authorization parameter.\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000110",
+          "label": "Other parameters sent with nextPageKey",
+          "statusCode": 400,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "templating",
+              "modifier": "{{queryParam 'nextPageKey'}}|{{queryParam 'from'}}{{queryParam 'to'}}{{queryParam 'problemSelector'}}{{queryParam 'pageSize'}}",
+              "value": "^[^|]+\\|.+$",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":400,\"message\":\"nextPageKey must be the only query parameter.\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000111",
+          "label": "Second page fails",
+          "statusCode": 500,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "nextPageKey",
+              "value": "^fail2",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":500,\"message\":\"Internal server error\"}}"
+        },
+        {
+          "uuid": "6f1c1f0e-0000-4000-8000-000000000112",
+          "label": "Problem list",
+          "statusCode": 200,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{{#if (includes (concat 'k' (queryParam 'nextPageKey')) '_')}}{\"totalCount\":3,\"nextPageKey\":null,\"problems\":[{{#unless (includes (queryParam 'nextPageKey') 'empty')}}{\"problemId\":\"{{queryParam 'nextPageKey'}}_c\",\"status\":\"OPEN\"}{{/unless}}]}{{else}}{\"totalCount\":3,\"pageSize\":2,\"nextPageKey\":\"{{queryParam 'problemSelector'}}_{{queryParam 'to'}}\",\"problems\":[{\"problemId\":\"{{queryParam 'problemSelector'}}_{{queryParam 'to'}}_a\",\"status\":\"OPEN\"},{\"problemId\":\"{{queryParam 'problemSelector'}}_{{queryParam 'to'}}_b\",\"status\":\"OPEN\"}]}{{/if}}"
+        }
+      ]
+    }
+  ],
+  "proxyMode": false,
+  "proxyHost": "",
+  "proxyRemovePrefix": false,
+  "tlsOptions": {
+    "enabled": false,
+    "type": "CERT",
+    "pfxPath": "",
+    "certPath": "",
+    "keyPath": "",
+    "caPath": "",
+    "passphrase": ""
+  },
+  "cors": false,
+  "headers": [],
+  "proxyReqHeaders": [],
+  "proxyResHeaders": [],
+  "data": [],
+  "callbacks": []
+}
