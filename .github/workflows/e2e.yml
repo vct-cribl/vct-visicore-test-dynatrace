@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         cribl: [4.21.0, 4.21.2]
-        pack: [metrics-v2, environment-v2]
+        pack: [metrics-v2, environment-v2, grail]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
