@@ -1,17 +1,18 @@
 // Runs the Pack in a real Cribl against the mock, and compares the output with the exact points the mock serves.
 // Each test guards one promise the Pack makes.
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
-import { install, type Pack, received, run, sleep, start, stop } from "./cribl";
+import { install, onDisk, type Pack, received, run, sleep, start, stop } from "./cribl";
 
 setDefaultTimeout(150_000);
 
 const T0 = 1_766_534_400;
 const WINDOW = 300;
+const TOKEN = "dt0c01.TESTONLY.5f1e7a";
 const end = (window: number) => T0 + window * WINDOW;
 /** The mock answers 500 to any request for the second window that holds this word. */
 const FAIL = `fail_${end(2) * 1000}`;
 
-type Scenario = { job: "series" | "single" | "split"; selector: string; windows?: number; set?: Record<string, string> };
+type Scenario = { job: "series" | "single" | "split"; selector: string; windows?: number[]; set?: Record<string, string> };
 
 const scenarios: Record<string, Scenario> = {
   once: { job: "series", selector: "once.edge:avg,once.edge:max,once.nulls" },
@@ -19,13 +20,18 @@ const scenarios: Record<string, Scenario> = {
   single: { job: "single", selector: `single.${FAIL},single.cpu` },
   split: { job: "split", selector: `split.${FAIL},split.cpu` },
   output: {
-    job: "series", selector: "output.names", windows: 1,
+    job: "series", selector: "output.names", windows: [1],
     set: { vct_dynatrace_output: "'both'", vct_enable_splunk_fields: "true" },
   },
-  many: { job: "series", selector: "many.cpu", windows: 1 },
+  // An outage of nine windows, then a replay of the first window, then the next one.
+  recovery: {
+    job: "series", selector: "recovery.cpu", windows: [1, 11, 1, 12], set: { vct_dynatrace_max_catchup_seconds: "600" },
+  },
+  many: { job: "series", selector: "many.cpu", windows: [1] },
 };
 
 let output: any[] = [];
+let leaks: string[] = [];
 
 beforeAll(async () => {
   const url = await start();
@@ -35,7 +41,7 @@ beforeAll(async () => {
     await install(`e2e_${name}`, (pack: Pack) => {
       const values = {
         vct_dynatrace_url: `'${url}'`,
-        vct_dynatrace_token: "test",
+        vct_dynatrace_token: TOKEN,
         [job === "split" ? "vct_dynatrace_discover_selector" : "vct_dynatrace_selector"]: `'${selector}'`,
         ...set,
       };
@@ -44,8 +50,8 @@ beforeAll(async () => {
     });
   }
   await Promise.all(names.map(async (name) => {
-    const { job, windows = 3 } = scenarios[name];
-    for (let w = 1; w <= windows; w++) await run(`e2e_${name}`, `vct_in_dynatrace_metrics_${job}`, end(w - 1), end(w));
+    const { job, windows = [1, 2, 3] } = scenarios[name];
+    for (const w of windows) await run(`e2e_${name}`, `vct_in_dynatrace_metrics_${job}`, end(w - 1), end(w));
   }));
   // The Destination flushes every second. Wait until the count stops growing.
   for (let last = -1; output.length !== last; ) {
@@ -53,6 +59,7 @@ beforeAll(async () => {
     await sleep(3000);
     output = await received();
   }
+  leaks = await onDisk(TOKEN);
 });
 afterAll(stop);
 
@@ -105,6 +112,17 @@ test("each point becomes a metric and an event, with the right index, sourcetype
   expect([event.index, event.sourcetype]).toEqual(["main", "dynatrace:metrics"]);
   const { _value, metric_name, cribl, ...dimensions } = metric.fields;
   expect(dimensions).toEqual({ "dt.entity.host": expect.any(String), dt_host: "a", dt_index: "b", dt_value: "c", tier: "other" });
+});
+
+test("after a long outage it resumes at the limit, and an old replay does not move it back", () => {
+  const time = (point: string) => Number(point.split(" ")[2]);
+  expect(points("recovery")).toEqual(
+    truth(["recovery.cpu"], { windows: 12 }).filter((p) => time(p) <= end(1) || time(p) > end(9)),
+  );
+});
+
+test("the token stays out of Cribl's job files and logs", () => {
+  expect(leaks).toEqual([]);
 });
 
 test("a metric with 5,000 series arrives whole", () => {
