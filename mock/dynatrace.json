@@ -100,6 +100,38 @@
           "body": "{\"error\":{\"code\":400,\"message\":\"Constraints violated: from or to is not a valid timestamp.\"}}"
         },
         {
+          "uuid": "6f0a4d53-3d0e-4c55-9a55-0a7c1d2e5b11",
+          "label": "Resolution is not a number of minutes",
+          "statusCode": 400,
+          "latency": 0,
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json; charset=utf-8"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "resolution",
+              "value": "^\\d+m$",
+              "invert": true,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": [],
+          "body": "{\"error\":{\"code\":400,\"message\":\"Constraints violated.\",\"constraintViolations\":[{\"path\":\"resolution\",\"message\":\"Data point count must be at least two for series queries. To aggregate to a single point, instead specify Inf or omit the resolution argument. \",\"parameterLocation\":\"QUERY\",\"location\":null}]}}"
+        },
+        {
           "uuid": "6f1c1f0e-0000-4000-8000-000000000103",
           "label": "Selector holds fail_<to>",
           "statusCode": 500,
@@ -153,7 +185,7 @@
           "default": true,
           "crudKey": "id",
           "callbacks": [],
-          "body": "{{#if (includes (queryParam 'resolution') 'm')}}{{setVar 'step' (multiply (parseInt (queryParam 'resolution')) 60000)}}{{else}}{{setVar 'step' (divide (subtract (queryParam 'to') (queryParam 'from')) (queryParam 'resolution'))}}{{/if}}{{setVar 'base' (multiply (floor (divide (queryParam 'from') @step)) @step)}}{{setVar 'n' (ceil (divide (subtract (queryParam 'to') @base) @step))}}{{#if (includes (queryParam 'metricSelector') 'edge')}}{{setVar 'n' (add @n 2)}}{{setVar 'base' (subtract @base @step)}}{{/if}}{{#if (includes (queryParam 'metricSelector') 'many')}}{{setVar 'k' 5000}}{{else}}{{setVar 'k' 3}}{{/if}}{\"totalCount\":{{len (split (queryParam 'metricSelector') ',')}},\"nextPageKey\":null,\"resolution\":\"{{queryParam 'resolution'}}\",\"result\":[{{#each (split (queryParam 'metricSelector') ',')}}{{setVar 'metric' this}}{\"metricId\":\"{{{this}}}\",\"dataPointCountRatio\":0.000012,\"dimensionCountRatio\":0.0001,\"data\":[{{#repeat @k comma=true}}{{setVar 's' @index}}{{#if (includes @metric 'names')}}{\"dimensions\":[\"HOST-{{@s}}\",\"a\",\"b\",\"c\",null],\"dimensionMap\":{\"dt.entity.host\":\"HOST-{{@s}}\",\"host\":\"a\",\"index\":\"b\",\"value\":\"c\",\"tier\":null},{{else}}{\"dimensions\":[\"HOST-{{@s}}\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-{{@s}}\"},{{/if}}\"timestamps\":[{{#repeat @n comma=true}}{{add @base (multiply (add @index 1) @step)}}{{/repeat}}],\"values\":[{{#repeat @n comma=true}}{{setVar 'minute' (divide (add @base (multiply (add @index 1) @step)) 60000)}}{{#if (includes @metric 'nulls')}}{{#if (eq (modulo @minute 5) 0)}}null{{else}}{{modulo (add @minute (multiply @s 7)) 100}}{{/if}}{{else}}{{modulo (add @minute (multiply @s 7)) 100}}{{/if}}{{/repeat}}]}{{/repeat}}] }{{#unless @last}},{{/unless}}{{/each}}]}"
+          "body": "{{setVar 'step' (multiply (parseInt (queryParam 'resolution')) 60000)}}{{setVar 'base' (multiply (floor (divide (queryParam 'from') @step)) @step)}}{{setVar 'n' (ceil (divide (subtract (queryParam 'to') @base) @step))}}{{#if (includes (queryParam 'metricSelector') 'edge')}}{{setVar 'n' (add @n 2)}}{{setVar 'base' (subtract @base @step)}}{{/if}}{{#if (includes (queryParam 'metricSelector') 'many')}}{{setVar 'k' 5000}}{{else}}{{setVar 'k' 3}}{{/if}}{\"totalCount\":{{len (split (queryParam 'metricSelector') ',')}},\"nextPageKey\":null,\"resolution\":\"{{queryParam 'resolution'}}\",\"result\":[{{#each (split (queryParam 'metricSelector') ',')}}{{setVar 'metric' this}}{\"metricId\":\"{{{this}}}\",\"dataPointCountRatio\":0.000012,\"dimensionCountRatio\":0.0001,\"data\":[{{#repeat @k comma=true}}{{setVar 's' @index}}{{#if (includes @metric 'names')}}{\"dimensions\":[\"HOST-{{@s}}\",\"a\",\"b\",\"c\",null],\"dimensionMap\":{\"dt.entity.host\":\"HOST-{{@s}}\",\"host\":\"a\",\"index\":\"b\",\"value\":\"c\",\"tier\":null},{{else}}{\"dimensions\":[\"HOST-{{@s}}\"],\"dimensionMap\":{\"dt.entity.host\":\"HOST-{{@s}}\"},{{/if}}\"timestamps\":[{{#repeat @n comma=true}}{{add @base (multiply (add @index 1) @step)}}{{/repeat}}],\"values\":[{{#repeat @n comma=true}}{{setVar 'minute' (divide (add @base (multiply (add @index 1) @step)) 60000)}}{{#if (includes @metric 'nulls')}}{{#if (eq (modulo @minute 5) 0)}}null{{else}}{{modulo (add @minute (multiply @s 7)) 100}}{{/if}}{{else}}{{modulo (add @minute (multiply @s 7)) 100}}{{/if}}{{/repeat}}]}{{/repeat}}] }{{#unless @last}},{{/unless}}{{/each}}]}"
         }
       ]
     },

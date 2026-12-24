@@ -54,8 +54,8 @@ docker run --rm -p 3000:3000 -v "$PWD/mock:/data:ro" mockoon/cli:9.12.0 --data /
 The base URL is `http://localhost:3000/api/v2`. Every request needs an `Authorization` header with any `Api-Token` or
 `Bearer` value.
 
-- `GET /metrics/query` needs `from` and `to` in epoch milliseconds, `resolution` (minutes such as `5m`, or a number of points) and
-  `metricSelector`.
+- `GET /metrics/query` needs `from` and `to` in epoch milliseconds, `resolution` in minutes, such as `5m`, and
+  `metricSelector`. It refuses `1` with the text of the real API. The real API also takes 2 or more points, and `Inf`.
 - `GET /metrics` returns two pages. As in the real API, `nextPageKey` must be the only parameter next time. The list
   repeats the names in the selector, plus one on the second page. It does not expand wildcards.
 
