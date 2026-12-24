@@ -72,21 +72,27 @@ export async function stop() {
 
 export type Pack = { vars: Record<string, any>; jobs: Record<string, any>; pipeline: any };
 
-/** Installs the reference pack under its own id, so every scenario has its own saved state. */
-export async function install(id: string, change: (pack: Pack) => void) {
+/** Installs the reference pack under its own id, so every scenario has its own saved state. Without a change, the files stay as they are. */
+export async function install(id: string, change?: (pack: Pack) => void) {
   const source = join(import.meta.dir, "reference-pack");
   const dir = mkdtempSync(join(tmpdir(), "dynatrace-pack-"));
   await $`cp -R ${source}/. ${dir}`;
-  const files = { vars: "vars.yml", jobs: "jobs.yml", pipeline: "pipelines/vct_dynatrace_metrics/conf.yml" };
-  const read = async (file: string) => Bun.YAML.parse(await Bun.file(join(dir, "default", file)).text());
-  const pack = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => [k, await read(f)]))) as Pack;
-  change(pack);
-  for (const [key, file] of Object.entries(files)) writeFileSync(join(dir, "default", file), JSON.stringify(pack[key as keyof Pack]));
+  if (change) {
+    const files = { vars: "vars.yml", jobs: "jobs.yml", pipeline: "pipelines/vct_dynatrace_metrics/conf.yml" };
+    const read = async (file: string) => Bun.YAML.parse(await Bun.file(join(dir, "default", file)).text());
+    const pack = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => [k, await read(f)]))) as Pack;
+    change(pack);
+    for (const [key, file] of Object.entries(files)) writeFileSync(join(dir, "default", file), JSON.stringify(pack[key as keyof Pack]));
+  }
   await $`tar -czf ${dir}.crbl -C ${dir} .`;
   const upload = await api("PUT", `/packs?filename=${id}.crbl`, new Uint8Array(await Bun.file(`${dir}.crbl`).arrayBuffer()));
   await api("POST", "/packs", { id, source: upload.source });
   await $`rm -rf ${dir} ${dir}.crbl`;
   packs.push(id);
+}
+
+export async function collectors(pack: string): Promise<string[]> {
+  return (await api("GET", `/p/${pack}/lib/jobs`)).items.map((job: any) => job.id).sort();
 }
 
 /** One full run over a fixed window. Returns how many Collect tasks failed. */

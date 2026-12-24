@@ -4,7 +4,8 @@
 #   - A lookup by a bare name, state[id], returns nothing. state['' + id] works.
 #   - Optional chaining and arrow functions with parameters are refused.
 #   - An expression that fails is sent as literal text, so the API answers 400.
-vct_in_dynatrace_metrics_series: &series
+#   - YAML merge keys (<<) are refused, so each Collector is written out in full.
+vct_in_dynatrace_metrics_series:
   type: collection
   description: Every one-minute point, for one or more metric selectors.
   ttl: 4h
@@ -12,7 +13,7 @@ vct_in_dynatrace_metrics_series: &series
   removeFields: []
   resumeOnBoot: true
   workerAffinity: false
-  schedule: &schedule
+  schedule:
     enabled: false
     cronSchedule: "*/5 * * * *"
     maxConcurrentRuns: 1
@@ -20,7 +21,7 @@ vct_in_dynatrace_metrics_series: &series
     # start so close together that the second can read the state before the first has saved it.
     skippable: true
     resumeMissed: false
-    run: &run
+    run:
       mode: run
       timeRangeType: relative
       earliest: -8m@m
@@ -46,27 +47,27 @@ vct_in_dynatrace_metrics_series: &series
         stateMergeExpression: >-
           Object.assign({}, prevState, {[newState.id]:
           ((prevState[newState.id] || {}).windowEnd || 0) > newState.windowEnd ? prevState[newState.id] : newState})
-  collector: &collector
+  collector:
     type: rest
     destructive: false
     encoding: utf8
-    conf: &conf
+    conf:
       discovery:
         discoverType: json
         discoverDataField: items
         manualDiscoverResult: '{"items":[{"id":"default"}]}'
       collectMethod: get
       collectUrl: "`${C.vars.vct_dynatrace_url}/metrics/query`"
-      collectRequestParams: &params
+      collectRequestParams:
         - name: metricSelector
           value: "`${__e.selector || C.vars.vct_dynatrace_selector}`"
         # Never later than one minute before the end: the API rejects a window that ends before it starts.
-        - &from
+        -
           name: from
           value: >-
             `${Math.min(latest - 60, Math.max((state['' + id] || {}).windowEnd || earliest,
             latest - C.vars.vct_dynatrace_max_catchup_seconds)) * 1000}`
-        - &to
+        -
           name: to
           value: "`${latest * 1000}`"
         - name: resolution
@@ -110,19 +111,102 @@ vct_in_dynatrace_metrics_series: &series
         value: C.vars.vct_datatype_dynatrace_metrics
 
 vct_in_dynatrace_metrics_single:
-  <<: *series
+  type: collection
   description: One value per schedule interval. Dynatrace aggregates the interval.
+  ttl: 4h
+  ignoreGroupJobsLimit: false
+  removeFields: []
+  resumeOnBoot: true
+  workerAffinity: false
+  schedule:
+    enabled: false
+    cronSchedule: "*/5 * * * *"
+    maxConcurrentRuns: 1
+    skippable: true
+    resumeMissed: false
+    run:
+      mode: run
+      timeRangeType: relative
+      earliest: -8m@m
+      latest: -3m@m
+      expression: "true"
+      logLevel: info
+      jobTimeout: 5m
+      minTaskSize: 1MB
+      maxTaskSize: 10MB
+      rescheduleDroppedTasks: true
+      maxTaskReschedule: 1
+      stateTracking:
+        enabled: true
+        stateUpdateExpression: >-
+          ({id: __collectible.id,
+          windowEnd: __collectible.latest,
+          windowStart: state.id === __collectible.id ? state.windowStart :
+          Math.max((state[__collectible.id] || {}).windowEnd || __collectible.earliest,
+          __collectible.latest - C.vars.vct_dynatrace_max_catchup_seconds)})
+        stateMergeExpression: >-
+          Object.assign({}, prevState, {[newState.id]:
+          ((prevState[newState.id] || {}).windowEnd || 0) > newState.windowEnd ? prevState[newState.id] : newState})
   collector:
-    <<: *collector
+    type: rest
+    destructive: false
+    encoding: utf8
     conf:
-      <<: *conf
+      discovery:
+        discoverType: json
+        discoverDataField: items
+        manualDiscoverResult: '{"items":[{"id":"default"}]}'
+      collectMethod: get
+      collectUrl: "`${C.vars.vct_dynatrace_url}/metrics/query`"
       collectRequestParams:
         - name: metricSelector
           value: "`${__e.selector || C.vars.vct_dynatrace_selector}`"
-        - *from
-        - *to
+        -
+          name: from
+          value: >-
+            `${Math.min(latest - 60, Math.max((state['' + id] || {}).windowEnd || earliest,
+            latest - C.vars.vct_dynatrace_max_catchup_seconds)) * 1000}`
+        -
+          name: to
+          value: "`${latest * 1000}`"
         # The number of intervals in the window: 1, or more when catching up after a failed run.
         - name: resolution
           value: >-
             `${Math.max(1, Math.round((latest - Math.max((state['' + id] || {}).windowEnd || earliest,
             latest - C.vars.vct_dynatrace_max_catchup_seconds)) / (latest - earliest)))}`
+      collectRequestHeaders:
+        - name: Authorization
+          value: "`${C.vars.vct_dynatrace_auth_scheme} ${C.vars.vct_dynatrace_token}`"
+      pagination:
+        type: none
+      authentication: none
+      timeout: 30
+      disableTimeFilter: true
+      decodeUrl: true
+      rejectUnauthorized: true
+      captureHeaders: false
+      stopOnEmptyResults: false
+      safeHeaders: []
+      retryRules:
+        type: backoff
+        interval: 1000
+        limit: 2
+        multiplier: 2
+        maxIntervalMs: 20000
+        codes: [429, 503]
+        enableHeader: true
+        retryHeaderName: retry-after
+        retryConnectTimeout: true
+        retryConnectReset: true
+  input:
+    type: collection
+    staleChannelFlushMs: 10000
+    sendToRoutes: true
+    preprocess:
+      disabled: true
+    throttleRatePerSec: "0"
+    breakerRulesets:
+      - vct_dynatrace_metrics
+    metadata:
+      - name: datatype
+        value: C.vars.vct_datatype_dynatrace_metrics
