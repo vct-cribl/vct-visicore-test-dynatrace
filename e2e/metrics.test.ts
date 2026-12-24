@@ -13,7 +13,7 @@ const ms = (window: number) => end(window) * 1000;
 type Scenario = {
   selector?: string;
   items?: { id: string; selector: string }[];
-  job?: "series" | "single";
+  job?: "series" | "single" | "split";
   windows?: number[];
   change?: (pack: Pack) => void;
 };
@@ -46,14 +46,25 @@ const scenarios: Record<string, Scenario> = {
   names: { selector: "names.cpu", windows: [1] },
   outage: { selector: "outage.cpu", windows: [1, 11], change: setVar("vct_dynatrace_max_catchup_seconds", "600") },
   many: { selector: "many.cpu", windows: [1] },
+  split: { selector: "split.cpu,split.mem", job: "split" },
+  splitcatchup: { selector: `splitcatchup.fail_${ms(2)},splitcatchup.beside`, job: "split" },
+  splunk: {
+    selector: "splunk.cpu",
+    windows: [1],
+    change: (pack) => {
+      setVar("vct_dynatrace_output", "'both'")(pack);
+      setVar("vct_enable_splunk_fields", "true")(pack);
+    },
+  },
   notoken: { selector: "notoken.cpu", windows: [1], change: setVar("vct_dynatrace_token", "") },
 };
 
 const failed: Record<string, number[]> = {};
 const state: Record<string, Record<string, any>> = {};
 let leaks: string[] = [];
-let unchanged: string[] = [];
+let unchanged: any[] = [];
 let output: any[] = [];
+let generated: any[] = [];
 
 beforeAll(async () => {
   const url = await start();
@@ -62,7 +73,7 @@ beforeAll(async () => {
     await install(`e2e_${name}`, (pack) => {
       pack.vars.vct_dynatrace_url.value = `'${url}'`;
       pack.vars.vct_dynatrace_token.value = TOKEN;
-      if (s.selector) pack.vars.vct_dynatrace_selector.value = `'${s.selector}'`;
+      if (s.selector) pack.vars[s.job === "split" ? "vct_dynatrace_discover_selector" : "vct_dynatrace_selector"].value = `'${s.selector}'`;
       for (const job of Object.values(pack.jobs)) {
         job.input.staleChannelFlushMs = 1000;
         if (s.items) job.collector.conf.discovery.manualDiscoverResult = JSON.stringify({ items: s.items });
@@ -91,6 +102,18 @@ beforeAll(async () => {
   }
   leaks = await onDisk(TOKEN);
   unchanged = await collectors("e2e_unchanged");
+  // Last, because a Datagen never stops sending.
+  await install("e2e_datagen", (pack) => {
+    pack.inputs = {
+      datagen: {
+        type: "datagen", disabled: false, sendToRoutes: true,
+        samples: [{ sample: "vct_dynatrace_metrics", eventsPerSec: 10 }],
+        metadata: [{ name: "datatype", value: "'dynatrace:metrics'" }],
+      },
+    };
+  });
+  await sleep(8000);
+  generated = (await received()).slice(output.length);
 });
 afterAll(stop);
 
@@ -117,8 +140,36 @@ function truth(metrics: string[], from: number, to: number, { step = 60, series 
   return all.sort();
 }
 
-test("the reference pack installs from its own files", () => {
-  expect(unchanged).toEqual(["vct_in_dynatrace_metrics_series", "vct_in_dynatrace_metrics_single"]);
+test("the Pack installs from its own files, with every Collector off and 5 minutes behind", () => {
+  expect(unchanged.map((job) => job.id).sort()).toEqual(
+    ["series", "single", "split"].map((job) => `vct_in_dynatrace_metrics_${job}`),
+  );
+  for (const { schedule } of unchanged) {
+    expect(schedule).toMatchObject({ enabled: false, resumeMissed: false, run: { earliest: "-10m@m", latest: "-5m@m" } });
+  }
+});
+
+test("the split input reads every page of the metric list and delivers every point once", () => {
+  expect(points("split")).toEqual(truth(["split.cpu", "split.mem", "split.cpu.page2"], T0, end(3)));
+});
+
+test("in the split input, one failed metric catches up and the others advance", () => {
+  expect(failed.splitcatchup).toEqual([0, 1, 0]);
+  expect(points("splitcatchup")).toEqual(
+    truth([`splitcatchup.fail_${ms(2)}`, "splitcatchup.beside", "splitcatchup.fail.page2"], T0, end(3)),
+  );
+});
+
+test("Splunk fields give metrics and events an index each, and are not dimensions", () => {
+  const sent = output.filter((e) => flat(e).metric === "splunk.cpu");
+  const where = sent.map((e) => `${flat(e).kind} ${e.index} ${e.sourcetype}`);
+  expect([...new Set(where)].sort()).toEqual(["event main dynatrace:metrics", "metric metrics dynatrace:metrics"]);
+  expect(points("splunk")).toEqual(truth(["splunk.cpu"], T0, end(1)));
+  expect(new Set(got("splunk").flatMap((e) => Object.keys(e.fields)))).not.toContain("index");
+});
+
+test("the sample file drives the same Pipeline from a Datagen", () => {
+  expect(new Set(generated.map((e) => flat(e).metric)).size).toBe(10);
 });
 
 test("three runs in a row deliver every point once, and :avg and :max stay separate", () => {
