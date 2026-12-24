@@ -11,7 +11,6 @@ const cribl = `dynatrace-e2e-cribl-${port}`;
 const mock = `dynatrace-e2e-mock-${port}`;
 const root = join(import.meta.dir, "..");
 const source = process.env.PACK_DIR ?? join(root, "pack");
-const packs: string[] = [];
 let token = "";
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -71,59 +70,38 @@ export async function stop() {
   for (const name of [cribl, mock]) await $`${cli} rm -f ${name}`.quiet().nothrow();
 }
 
-export type Pack = { vars: Record<string, any>; jobs: Record<string, any>; pipeline: any; inputs?: any };
+export type Pack = { vars: Record<string, any>; jobs: Record<string, any> };
 
-/** Installs the Pack under its own id, so every scenario has its own saved state. Without a change, the files stay as they are. */
-export async function install(id: string, change?: (pack: Pack) => void) {
+/** Installs the Pack under its own id, so every scenario has its own saved state. */
+export async function install(id: string, change: (pack: Pack) => void) {
   const dir = mkdtempSync(join(tmpdir(), "dynatrace-pack-"));
   await $`cp -R ${["default", "data", "package.json"].map((path) => join(source, path))} ${dir}`;
-  if (change) {
-    const files = { vars: "vars.yml", jobs: "jobs.yml", pipeline: "pipelines/vct_dynatrace_metrics/conf.yml" };
-    const read = async (file: string) => Bun.YAML.parse(await Bun.file(join(dir, "default", file)).text());
-    const pack = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, f]) => [k, await read(f)]))) as Pack;
-    change(pack);
-    if (pack.inputs) writeFileSync(join(dir, "default/inputs.yml"), JSON.stringify({ inputs: pack.inputs }));
-    for (const [key, file] of Object.entries(files)) writeFileSync(join(dir, "default", file), JSON.stringify(pack[key as keyof Pack]));
-  }
+  const file = (key: string) => join(dir, "default", `${key}.yml`);
+  const read = async (key: string) => Bun.YAML.parse(await Bun.file(file(key)).text()) as Record<string, any>;
+  const pack: Pack = { vars: await read("vars"), jobs: await read("jobs") };
+  change(pack);
+  for (const [key, content] of Object.entries(pack)) writeFileSync(file(key), JSON.stringify(content));
   await $`tar -czf ${dir}.crbl -C ${dir} .`;
   const upload = await api("PUT", `/packs?filename=${id}.crbl`, new Uint8Array(await Bun.file(`${dir}.crbl`).arrayBuffer()));
   await api("POST", "/packs", { id, source: upload.source });
   await $`rm -rf ${dir} ${dir}.crbl`;
-  packs.push(id);
 }
 
-export async function collectors(pack: string): Promise<any[]> {
-  return (await api("GET", `/p/${pack}/lib/jobs`)).items;
-}
-
-/** One full run over a fixed window. Returns how many Collect tasks failed. */
-export async function run(pack: string, job: string, earliest: number, latest: number): Promise<number> {
+/** One full run over a fixed window. */
+export async function run(pack: string, job: string, earliest: number, latest: number) {
   const saved = (await api("GET", `/p/${pack}/lib/jobs/${job}`)).items[0];
   const settings = { ...saved.schedule.run, mode: "run", timeRangeType: "absolute", earliest, latest };
   const started = (await api("POST", `/p/${pack}/jobs`, { ...saved, run: settings })).items[0];
-  let failed = -1;
   await until(`${pack} run`, async () => {
     const info = (await api("GET", `/jobs/${started.id ?? started}`)).items[0];
-    failed = info.stats.tasks.failed;
     return info.status.state === "finished";
   });
   // Cribl can save the state up to about a second after the run finishes. Scheduled runs are further apart than that.
   await sleep(1500);
-  return failed;
-}
-
-export async function savedState(pack: string, job: string): Promise<Record<string, any>> {
-  return (await api("GET", `/p/${pack}/lib/jobs/${job}`)).items[0].savedState?.restCollectorState?.data ?? {};
 }
 
 /** Everything the Destination has sent, as Splunk HEC would receive it. */
 export async function received(): Promise<any[]> {
   const text = await $`${cli} exec ${cribl} curl -sS http://127.0.0.1:18088/`.text();
   return text.split("\n").filter(Boolean).map((line) => JSON.parse(line));
-}
-
-/** Files under Cribl's job state and logs that contain the text. */
-export async function onDisk(text: string): Promise<string[]> {
-  const found = await $`${cli} exec ${cribl} grep -rl ${text} /opt/cribl/state/jobs /opt/cribl/log`.quiet().nothrow().text();
-  return found.split("\n").filter(Boolean);
 }
