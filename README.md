@@ -30,6 +30,19 @@ bun test e2e
 | `CRIBL_PORT` | `19000` | The local port. Use a different one for each run at the same time |
 | `CONTAINER_CLI` | `container` on macOS, else `docker` | The container tool |
 
+### What the tests guard
+
+| Test | Catches |
+| --- | --- |
+| Every point once | Duplicates or gaps where two windows meet |
+| Failed request | Lost data after an error |
+| Single input | A wrong average after a catch-up |
+| Split input | A missed page, or one bad metric holding back the rest |
+| Output | A wrong index, sourcetype or dimension in Splunk |
+| 5,000 series | A Pipeline that runs out of memory |
+
+Add a test only for a new promise the Pack makes.
+
 ### Use the mock on its own
 
 ```bash
@@ -41,8 +54,8 @@ The base URL is `http://localhost:3000/api/v2`. Every request needs an `Authoriz
 
 - `GET /metrics/query` needs `from` and `to` in epoch milliseconds, `resolution` (`1m`, or a number of points) and
   `metricSelector`.
-- `GET /metrics` and `GET /problems` return pages. As in the real API, `nextPageKey` must be the only parameter. The
-  metric list repeats the names in the selector, plus one on the second page. It does not expand wildcards.
+- `GET /metrics` returns two pages. As in the real API, `nextPageKey` must be the only parameter next time. The list
+  repeats the names in the selector, plus one on the second page. It does not expand wildcards.
 
 The same slot always has the same value: the minute of its timestamp plus seven times the series number, modulo 100. A
 timestamp marks the end of its slot. So a test can work out every expected point.
@@ -52,8 +65,6 @@ Words in the metric selector turn on special cases. `<to>` is the end of the win
 | Word | What the mock does |
 | --- | --- |
 | `fail_<to>` | Answers 500 for that window only |
-| `limit_<to>` | Answers 429 for that window only |
-| `empty_<to>` | Returns no series for that window only |
 | `edge` | Adds a slot on the window start and one after the window end |
 | `nulls` | Makes every fifth value `null` |
 | `names` | Adds dimensions called `host`, `index` and `value`, and one that is `null` |
