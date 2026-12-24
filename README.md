@@ -34,7 +34,7 @@ For the Environment Pack, clone that one and run `bun test e2e/environment`.
 
 ### What the tests guard
 
-**Metrics Pack**
+#### Metrics Pack
 
 | Test | Catches |
 | --- | --- |
@@ -47,7 +47,7 @@ For the Environment Pack, clone that one and run `bun test e2e/environment`.
 | Token | A token written to a job file or log |
 | 5,000 series | A Pipeline that runs out of memory |
 
-**Environment Pack**
+#### Environment Pack
 
 | Test | Catches |
 | --- | --- |
