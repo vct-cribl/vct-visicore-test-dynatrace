@@ -1,0 +1,9 @@
+{
+  "name": "dynatrace-reference",
+  "version": "0.0.1",
+  "minLogStreamVersion": "4.21.0",
+  "author": "Test fixture",
+  "description": "The smallest pack that shows the collection design. Used only by the tests.",
+  "displayName": "Dynatrace reference",
+  "exports": []
+}
