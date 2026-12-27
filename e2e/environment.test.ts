@@ -10,9 +10,9 @@ const end = (window: number) => T0 + window * 300;
 type Scenario = { job: "changes" | "inventory"; api: string; windows: number[]; splunk?: boolean };
 
 const scenarios: Record<string, Scenario> = {
-  once: { job: "changes", api: "problems", windows: [1, 2, 3] },
+  once: { job: "changes", api: "problem", windows: [1, 2, 3] },
   // The mock fails the second page of window 6.
-  failed: { job: "changes", api: "problems", windows: [5, 6, 7] },
+  failed: { job: "changes", api: "problem", windows: [5, 6, 7] },
   empty: { job: "changes", api: "attacks", windows: [1, 2, 3] },
   inventory: { job: "inventory", api: "slo", windows: [1, 2], splunk: true },
 };
