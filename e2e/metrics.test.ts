@@ -107,10 +107,10 @@ test("each point becomes a metric and an event, with the right index, sourcetype
   expect(points("output", "event")).toEqual(truth(["output.names"], { windows: 1 }));
   const [metric] = sent("output");
   const [event] = sent("output", "event");
-  expect([metric.index, metric.sourcetype]).toEqual(["metrics", "dynatrace:metrics"]);
-  expect([event.index, event.sourcetype]).toEqual(["main", "dynatrace:metrics"]);
+  expect([metric.index, metric.sourcetype]).toEqual(["metrics", "dynatrace:metrics_v2"]);
+  expect([event.index, event.sourcetype]).toEqual(["main", "dynatrace:metrics_v2"]);
   const { _value, metric_name, cribl, ...dimensions } = metric.fields;
-  expect(dimensions).toEqual({ "dt.entity.host": expect.any(String), dt_host: "a", dt_index: "b", dt_value: "c", tier: "other" });
+  expect(dimensions).toEqual({ datatype: "dynatrace:metrics_v2", "dt.entity.host": expect.any(String), dt_host: "a", dt_index: "b", dt_value: "c", tier: "other" });
 });
 
 test("after a long outage it resumes at the limit, and an old replay does not move it back", () => {
